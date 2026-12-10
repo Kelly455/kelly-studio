@@ -1,4 +1,4 @@
- # KELLY.DEV
+ # KELLY WEBCRAFT
 
 Portfolio and service site for a freelance web developer. Built with plain HTML, CSS and JavaScript, with no frameworks or libraries.
 
