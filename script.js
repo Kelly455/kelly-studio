@@ -1,30 +1,104 @@
-// ===== EXPANDING PANELS =====
-const panels = document.querySelectorAll('.panel');
+// ===== EXPANDING PANELS + AUTO-ROTATION =====
+(() => {
+  const ROTATE_MS = 7000;
 
-function openPanel(target) {
+  const section = document.getElementById('services');
+  const toggle = document.getElementById('rotateToggle');
+  const panels = section ? Array.from(section.querySelectorAll('.panel')) : [];
+  const panelsWrap = document.getElementById('panels') || section;
+
+  if (!section || panels.length === 0) return;
+
+  // Must match the media query that shows .rotate-toggle in style.css
+  const canRotate = window.matchMedia('(min-width: 800px) and (prefers-reduced-motion: no-preference)');
+  const canHover = window.matchMedia('(hover: hover) and (min-width: 800px)');
+
+  let timer = null;
+  let hovering = false;
+  let keyboardFocus = false;
+  let onScreen = !('IntersectionObserver' in window);
+  let stopped = false;
+
+  function openPanel(target) {
     panels.forEach((panel) => {
-        const isTarget = panel === target;
-        panel.classList.toggle('is-open', isTarget);
-        panel.querySelector('.panel-head').setAttribute('aria-expanded', String(isTarget));
+      const isTarget = panel === target;
+      const head = panel.querySelector('.panel-head');
+      panel.classList.toggle('is-open', isTarget);
+      if (head) head.setAttribute('aria-expanded', String(isTarget));
     });
-}
+  }
 
-panels.forEach((panel) => {
+  function schedule() {
+    clearTimeout(timer);
+    timer = null;
+    if (!canRotate.matches || !onScreen || stopped || hovering || keyboardFocus) return;
+
+    timer = setTimeout(() => {
+      const current = panels.findIndex((panel) => panel.classList.contains('is-open'));
+      openPanel(panels[(current + 1) % panels.length]);
+      schedule();
+    }, ROTATE_MS);
+  }
+
+  panels.forEach((panel) => {
     const head = panel.querySelector('.panel-head');
 
-    // Tap or click (phones, and keyboard Enter/Space)
-    head.addEventListener('click', () => openPanel(panel));
+    if (head) {
+      head.addEventListener('click', () => {
+        openPanel(panel);
+        schedule();
+      });
+    }
 
-    // Keyboard focus anywhere inside the panel
     panel.addEventListener('focusin', () => openPanel(panel));
 
-    // Hover, only on devices that really hover and have the wide layout
     panel.addEventListener('mouseenter', () => {
-        if (window.matchMedia('(hover: hover) and (min-width: 800px)').matches) {
-            openPanel(panel);
-        }
+      if (canHover.matches) openPanel(panel);
     });
-});
+  });
+
+    panelsWrap.addEventListener('mouseenter', () => {
+    hovering = true;
+    schedule();
+  });
+
+  panelsWrap.addEventListener('mouseleave', () => {
+    hovering = false;
+    schedule();
+  });
+
+  // Only keyboard focus pauses; a mouse click on a card shouldn't leave it stuck once the pointer leaves.
+  section.addEventListener('focusin', (e) => {
+    keyboardFocus = e.target.matches(':focus-visible');
+    schedule();
+  });
+
+  section.addEventListener('focusout', (e) => {
+    if (!section.contains(e.relatedTarget)) {
+      keyboardFocus = false;
+      schedule();
+    }
+  });
+
+  if (toggle) {
+    toggle.addEventListener('click', () => {
+      stopped = !stopped;
+      toggle.textContent = stopped ? 'Play' : 'Pause';
+      toggle.setAttribute('aria-label', stopped ? 'Resume service rotation' : 'Pause service rotation');
+      schedule();
+    });
+  }
+
+  if (!onScreen) {
+    new IntersectionObserver((entries) => {
+      onScreen = entries[0].isIntersecting;
+      schedule();
+    }, { threshold: 0.3 }).observe(section);
+  }
+
+  canRotate.addEventListener('change', schedule);
+  schedule();
+})();
 
 // ===== HERO VIDEO PAUSE BUTTON =====
 const heroVideo = document.getElementById('heroVideo');
@@ -108,7 +182,6 @@ if (contactForm) {
         // MESSAGE: at least 10 characters
         const messageField = contactForm.elements['message'];
         const messageLength = messageField.value.trim().length;
-        console.log('TEST: validation ran, message length =', messageLength);
         if (messageLength < 10) {
             messageField.classList.add('invalid');
             errors.push(`Your message needs at least 10 characters (you typed ${messageLength}).`);
